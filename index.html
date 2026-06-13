@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Powder Coating Manager</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, system-ui, sans-serif; margin: 0; padding: 0; }
+    :root { --red: #c62828; --dark: #1e1e1e; --bg: #f5f5f5; --card: #fff; --border: #e0e0e0; --shadow: 0 12px 30px rgba(0,0,0,0.08); }
+    html, body { height: 100vh; width: 100vw; overflow: hidden; background: var(--bg); }
+    .app-wrapper { height: 100%; display: flex; flex-direction: column; padding: 12px; overflow: hidden; }
+    #loadingOverlay { position: fixed; top:0; left:0; width:100%; height:100%; background: white; display: flex; align-items: center; justify-content: center; z-index: 99999; flex-direction: column; gap:16px; transition: opacity 0.3s; }
+    .spinner { width:48px; height:48px; border:5px solid #ccc; border-top-color:var(--red); border-radius:50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    #startupError { color: #c62828; background: #ffebee; padding: 12px 20px; border-radius: 12px; max-width: 90%; text-align: center; font-size: 14px; border-left: 5px solid #c62828; display: none; margin-top: 10px; }
+    .landing-container { max-width: 1100px; width: 100%; margin: auto; background: var(--card); border-radius: 36px; padding: 35px 28px; box-shadow: var(--shadow); border: 1px solid var(--border); text-align: center; }
+    .landing-container h1 { color: var(--red); font-size: 2.3rem; margin-bottom: 6px; }
+    .landing-buttons { display: flex; justify-content: center; gap: 20px; margin: 20px 0; flex-wrap: wrap; }
+    .mode-btn { background: var(--dark); color: #fff; font-size: 1.5rem; font-weight: 700; padding: 20px 40px; border-radius: 60px; border: 2px solid var(--red); cursor: pointer; transition: 0.2s; display: inline-flex; align-items: center; justify-content: center; min-width: 260px; }
+    .mode-btn:hover { background: var(--red); transform: scale(1.02); }
+    .settings-btn { background: #555; border-color: #777; font-size: 1.2rem; padding: 12px 24px; min-width: auto; }
+    .version-tag { color: #999; margin-top: 18px; font-size: 0.9rem; }
+    .app-container { max-width:100%; width:100%; margin:0; background:var(--card); border-radius:28px; padding:18px 20px; box-shadow:var(--shadow); border:1px solid var(--border); display:flex; flex-direction:column; overflow-y:auto; height:100%; }
+    .app-header { display:flex; align-items:center; gap:14px; margin-bottom:10px; border-bottom:2px solid var(--border); padding-bottom:8px; flex-shrink:0; background:var(--card); z-index:10; }
+    .app-header h1 { margin:0; font-weight:700; color:var(--red); font-size:1.7rem; text-align:center; flex:1; }
+    button { background:var(--dark); border:none; color:#fff; font-weight:600; padding:10px 16px; border-radius:30px; font-size:0.95rem; cursor:pointer; transition:0.15s; border:1px solid #333; display:inline-flex; align-items:center; gap:5px; }
+    button:hover { background:var(--red); border-color:var(--red); transform:translateY(-1px); box-shadow:0 4px 10px rgba(198,40,40,0.3); }
+    button.primary { background:var(--red); border-color:#8e0000; font-size:1.1rem; padding:10px 22px; }
+    button.small { padding:6px 12px; font-size:0.85rem; }
+    button.danger { background:#c62828; }
+    .conn-dot { width:11px; height:11px; border-radius:50%; display:inline-block; background:#2e7d32; box-shadow:0 0 8px #2e7d32; animation:pulse 1.8s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+    .sync-status { background:#e8f0fe; border-radius:20px; padding:8px 15px; margin:8px 0; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .form-row { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-bottom:15px; background:#fafafa; padding:12px; border-radius:20px; }
+    .form-row .field { display:flex; flex-direction:column; gap:4px; min-width:100px; }
+    .form-row input, .form-row select { padding:6px 10px; border-radius:20px; border:1px solid #ccc; }
+    .date-print { display:flex; align-items:center; gap:12px; margin:15px 0; flex-wrap:wrap; background:#fafafa; padding:12px; border-radius:20px; }
+    .auto-export-row { display:flex; align-items:center; gap:10px; background:#e8f0fe; padding:8px 15px; border-radius:20px; flex-wrap:wrap; }
+    .pending-alert-row { display:flex; align-items:center; gap:15px; background:#fff3e0; padding:10px 15px; border-radius:20px; margin:8px 0; flex-wrap:wrap; border-left:5px solid #ff9800; }
+    .full-records-modal { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.55); display:flex; align-items:center; justify-content:center; z-index:10000; }
+    .full-records-box { background:white; border-radius:25px; padding:20px; width:95%; height:90%; display:flex; flex-direction:column; border:1px solid var(--red); overflow:hidden; }
+    .full-records-table-wrapper { flex:1; overflow:auto; border:1px solid #ddd; border-radius:15px; background:white; position:relative; }
+    .full-records-table { width:100%; border-collapse:collapse; font-size:0.85rem; min-width:1300px; table-layout:fixed; }
+    .full-records-table thead { position:sticky; top:0; z-index:10; background:white; }
+    .full-records-table th, .full-records-table td { border:1px solid #c0c0c0; padding:8px 6px; text-align:left; vertical-align:top; }
+    .full-records-table td { overflow-x: auto; white-space: nowrap; max-width: 250px; }
+    .full-records-table td::-webkit-scrollbar { height: 5px; }
+    .full-records-table th { background:var(--dark); color:#fff; user-select:none; }
+    .full-records-table th .resize-handle { position:absolute; right:0; top:0; width:5px; height:100%; background:transparent; cursor:col-resize; z-index:1; }
+    .filter-row th { background:#e0e0e0; color:#1e1e1e; padding:5px; position:sticky; top:42px; z-index:9; }
+    .filter-row input, .filter-row select { width:100%; padding:5px; border-radius:12px; border:1px solid #aaa; font-size:0.8rem; }
+    .full-records-table tr.blink-pending td { animation:blinkRed 1s infinite; background-color:#ffcccc !important; }
+    .full-records-table tr.row-completed td { background-color:#ccffcc !important; }
+    @keyframes blinkRed { 0%{background-color:#ffcccc;} 50%{background-color:#ff9999;} 100%{background-color:#ffcccc;} }
+    .date-filter-row { display:flex; gap:10px; align-items:center; margin:8px 0; flex-wrap:wrap; }
+    .modal-buttons { display:flex; gap:12px; justify-content:flex-end; margin-top:15px; }
+    .modal-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.55); display:flex; align-items:center; justify-content:center; z-index:10000; }
+    .modal-box { background:#fff; border-radius:22px; padding:26px 28px; width:500px; max-width:92%; max-height:85vh; overflow-y:auto; border:1px solid var(--red); }
+    .modal-box h3 { margin-bottom:16px; color:var(--red); }
+    .edit-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:10px; }
+    .edit-grid input, .edit-grid select { width:100%; padding:6px 10px; border-radius:16px; border:1px solid #ccc; }
+    .hidden { display:none !important; }
+    .toast-notification { position:fixed; top:70px; right:20px; background:#323232; color:white; padding:12px 20px; border-radius:8px; font-size:0.9rem; z-index:30000; animation:fadeOut 3s forwards; pointer-events:none; }
+    @keyframes fadeOut { 0%{opacity:1;} 70%{opacity:1;} 100%{opacity:0; visibility:hidden;} }
+    .status-bar { font-size:0.8rem; color:#555; background:#fafafa; padding:4px 12px; border-radius:20px; display:inline-block; }
+  </style>
+<base target="_blank">
+</head>
+<body>
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div>Loading Powder Coating Manager...</div>
+  <div id="startupError" style="display:none;"></div>
+</div>
+<div class="app-wrapper">
+  <div id="landingPage" class="landing-container">
+    <h1>🎨 Powder Coating Manager</h1>
+    <div class="landing-buttons">
+      <button id="enterAppBtn" class="mode-btn">Powder Coating Details</button>
+      <button id="landingSettingsBtn" class="mode-btn settings-btn">⚙️ Settings / Config</button>
+    </div>
+    <p class="version-tag">v7.2 · Safe Startup + Credential Recovery</p>
+  </div>
+
+  <div id="powderApp" class="app-container hidden">
+    <div class="app-header">
+      <button id="backToLandingBtn" class="small">← Back</button>
+      <h1>🎨 POWDER COATING DETAILS</h1>
+      <button id="settingsBtn" class="small">⚙️ Settings</button>
+      <span class="conn-dot"></span>
+      <small>Live</small>
+    </div>
+
+    <div class="sync-status">
+      <span id="realtimeStatus">🟢 Connected</span>
+      <button id="manualRefreshBtn" class="small" style="background:#2e7d32;">🔄 Refresh Data</button>
+    </div>
+
+    <!-- Add Record Form -->
+    <div class="form-row" id="powderForm">
+      <div class="field"><label>Date (YYYY-MM-DD)</label><input type="date" id="date"></div>
+      <div class="field"><label>PO #</label><input type="text" id="po" placeholder="PO123"></div>
+      <div class="field"><label>Project</label><input type="text" id="project" placeholder="Project name"></div>
+      <div class="field"><label>Code</label><input type="text" id="code" placeholder="Code"></div>
+      <div class="field"><label>Description</label><input type="text" id="description" placeholder="Description"></div>
+      <div class="field"><label>Size</label><input type="text" id="size" placeholder="Size"></div>
+      <div class="field"><label>RAL</label><input type="text" id="ral" placeholder="RAL"></div>
+      <div class="field"><label>Qty</label><input type="number" id="qty" value="0"></div>
+      <div class="field"><label>Qty Received</label><input type="number" id="qtyReceived" value="0"></div>
+      <div class="field"><label>Remarks</label><input type="text" id="remarks" placeholder="Remarks"></div>
+      <div class="field"><label>Invoice Received</label><select id="invoice"><option>No</option><option>Yes</option></select></div>
+      <div class="field"><label>Supplier</label><input type="text" id="supplier" placeholder="Supplier name"></div>
+      <div class="field"><button id="addBtn" class="primary">➕ Add Record</button><button id="clearFormBtn" class="small">Clear</button></div>
+    </div>
+
+    <div style="margin: 15px 0; text-align: center; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+      <button id="viewAllRecordsBtn" class="primary" style="font-size:1.2rem; padding:12px 24px;">📋 View All Records</button>
+    </div>
+
+    <!-- Pending Alert Row -->
+    <div class="pending-alert-row">
+      <label>⚠️ Pending Alert (days):</label>
+      <input type="number" id="pendingDays" min="1" max="365" value="5" style="width:80px; padding:5px; border-radius:16px;">
+      <label>Supplier Filter:</label>
+      <input type="text" id="pendingSupplierFilter" placeholder="All suppliers" style="width:160px; padding:5px; border-radius:16px;">
+      <button id="exportPendingBtn" class="small primary">📸 Export Pending as Image</button>
+      <span id="pendingStatus" style="font-size:0.85rem; color:#e65100;"></span>
+    </div>
+
+    <!-- Print / Export / Image + Auto Export -->
+    <div class="date-print">
+      <label>📅 Print / Image Date:</label><input type="date" id="printDate">
+      <button id="printBtn" class="small">🖨️ Print Selected Date</button>
+      <button id="imageBtn" class="small primary">🖼️ Download Image (PNG)</button>
+      <button id="exportBtn" class="small">📥 Export Excel (All)</button>
+      <button id="importBtn" class="small">📂 Import Excel (Replace All)</button>
+      <button id="resetFromExcelBtn" class="small danger">🔄 Replace Database from Excel</button>
+    </div>
+
+    <!-- Auto Export Controls -->
+    <div class="auto-export-row">
+      <label>⏰ Auto Export Time:</label>
+      <input type="time" id="autoExportTime" style="width:110px;">
+      <button id="enableAutoExportBtn" class="small">Enable</button>
+      <button id="disableAutoExportBtn" class="small">Disable</button>
+      <span id="autoExportStatus" style="font-size:0.8rem; color:#888;"></span>
+    </div>
+  </div>
+</div>
+
+<!-- Full Records Modal -->
+<div id="fullRecordsModal" class="full-records-modal hidden">
+  <div class="full-records-box">
+    <h3>📋 All Powder Coating Records</h3>
+    <div class="date-filter-row">
+      <label>From:</label><input type="date" id="modalFilterFrom">
+      <label>To:</label><input type="date" id="modalFilterTo">
+      <button id="modalApplyFilterBtn" class="small">Apply Filter</button>
+      <button id="modalClearFilterBtn" class="small">Clear</button>
+      <button id="modalExportFilteredBtn" class="small primary">📥 Export Filtered</button>
+      <button id="modalImportBtn" class="small">📂 Import Excel (Replace All)</button>
+    </div>
+    <div class="full-records-table-wrapper">
+      <table class="full-records-table" id="modalRecordsTable">
+        <thead>
+          <tr id="modalColumnHeaders">
+            <th style="width:100px; position:relative;">Date<div class="resize-handle"></div></th>
+            <th style="width:80px; position:relative;">PO<div class="resize-handle"></div></th>
+            <th style="width:120px; position:relative;">Project<div class="resize-handle"></div></th>
+            <th style="width:100px; position:relative;">Code<div class="resize-handle"></div></th>
+            <th style="width:150px; position:relative;">Description<div class="resize-handle"></div></th>
+            <th style="width:80px; position:relative;">Size<div class="resize-handle"></div></th>
+            <th style="width:80px; position:relative;">RAL<div class="resize-handle"></div></th>
+            <th style="width:70px; position:relative;">Qty<div class="resize-handle"></div></th>
+            <th style="width:100px; position:relative;">Qty Rec<div class="resize-handle"></div></th>
+            <th style="width:150px; position:relative;">Remarks<div class="resize-handle"></div></th>
+            <th style="width:100px; position:relative;">Invoice<div class="resize-handle"></div></th>
+            <th style="width:120px; position:relative;">Supplier<div class="resize-handle"></div></th>
+            <th style="width:60px; position:relative;">Edit<div class="resize-handle"></div></th>
+            <th style="width:60px; position:relative;">Del<div class="resize-handle"></div></th>
+          </tr>
+          <tr id="modalFilterRow" class="filter-row">
+            <th><input type="text" id="modalFilterDate" placeholder="Date"></th>
+            <th><input type="text" id="modalFilterPO" placeholder="PO"></th>
+            <th><input type="text" id="modalFilterProject" placeholder="Project"></th>
+            <th><input type="text" id="modalFilterCode" placeholder="Code"></th>
+            <th><input type="text" id="modalFilterDesc" placeholder="Desc"></th>
+            <th><input type="text" id="modalFilterSize" placeholder="Size"></th>
+            <th><input type="text" id="modalFilterRAL" placeholder="RAL"></th>
+            <th><input type="text" id="modalFilterQty" placeholder="Qty"></th>
+            <th><input type="text" id="modalFilterQtyRec" placeholder="Qty Rec"></th>
+            <th><input type="text" id="modalFilterRemarks" placeholder="Remarks"></th>
+            <th><select id="modalFilterInvoice"><option value="">All</option><option>Yes</option><option>No</option></select></th>
+            <th><input type="text" id="modalFilterSupplier" placeholder="Supplier"></th>
+            <th></th><th></th>
+          </tr>
+        </thead>
+        <tbody id="modalTableBody"><tr><td colspan="14">Loading... </td></tr></tbody>
+      </table>
+    </div>
+    <div class="modal-buttons">
+      <button id="modalExportAllBtn" class="primary">📥 Export Excel (All)</button>
+      <button id="closeFullRecordsBtn" class="small">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div id="editModal" class="modal-overlay hidden">
+  <div class="modal-box">
+    <h3>✏️ Edit Record</h3>
+    <div id="editFields" class="edit-grid"></div>
+    <div class="modal-buttons"><button id="editCancelBtn">Cancel</button><button id="editSaveBtn" class="primary">Save</button></div>
+  </div>
+</div>
+
+<!-- Settings Modal (enhanced) -->
+<div id="settingsModal" class="modal-overlay hidden">
+  <div class="modal-box">
+    <h3>⚙️ Configuration</h3>
+    <div style="margin-bottom:15px;">
+      <label>URL</label>
+      <input type="text" id="supabaseUrl" placeholder="https://xxxxx.database.co" style="width:100%; padding:8px; margin-top:5px;">
+    </div>
+    <div style="margin-bottom:15px;">
+      <label>Anon Key</label>
+      <input type="password" id="supabaseAnonKey" placeholder="eyJhbGci..." style="width:100%; padding:8px; margin-top:5px;">
+    </div>
+    <div class="modal-buttons" style="justify-content: space-between;">
+      <div>
+        <button id="testConnectionBtn" class="small">Test Connection</button>
+        <button id="resetCredentialsBtn" class="small danger">Reset Saved Credentials</button>
+      </div>
+      <div>
+        <button id="cancelSettingsBtn">Cancel</button>
+        <button id="saveSettingsBtn" class="primary">Save & Connect</button>
+      </div>
+    </div>
+    <div id="settingsMessage" style="margin-top: 10px; font-size: 0.85rem; color: #c62828;"></div>
+  </div>
+</div>
+
+<!-- Alert & Confirm -->
+<div id="alertModal" class="modal-overlay hidden"><div class="modal-box"><p id="alertMsg"></p><div class="modal-buttons"><button id="alertOkBtn">OK</button></div></div></div>
+<div id="confirmModal" class="modal-overlay hidden"><div class="modal-box"><p id="confirmMsg"></p><div class="modal-buttons"><button id="confirmYesBtn">Yes</button><button id="confirmNoBtn">Cancel</button></div></div></div>
+
+<script>
+  (function() {
+    window.onerror = function(msg, url, line, col, error) {
+      console.error('Global error:', msg, error);
+      const errDiv = document.getElementById('startupError');
+      if (errDiv) {
+        errDiv.style.display = 'block';
+        errDiv.innerHTML = `🚨 Startup Error: ${msg}<br>Check console (Ctrl+Shift+I) for details.`;
+      }
+      document.getElementById('loadingOverlay').style.opacity = '0';
+      setTimeout(() => document.getElementById('loadingOverlay').style.display = 'none', 500);
+      return true;
+    };
+
+    (async function() {
+      try {
+        const { createClient } = require('@supabase/supabase-js');
+        const ExcelJS = require('exceljs');
+        const { shell } = require('electron');
+        const fs = require('fs');
+        const path = require('path');
+        const os = require('os');
+        
+        let canvasModule = null;
+        async function getCanvas() {
+          if (canvasModule) return canvasModule;
+          try {
+            canvasModule = await import('canvas');
+            return canvasModule;
+          } catch (err) {
+            canvasModule = {
+              createCanvas: (width, height) => { const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; return canvas; }
+            };
+            return canvasModule;
+          }
+        }
+
+        // Credential management with fallback
+        let supabaseUrl = localStorage.getItem('supabaseUrl') || '';
+        let supabaseAnonKey = localStorage.getItem('supabaseAnonKey') || '';
+        let backupUrl = localStorage.getItem('supabaseBackupUrl') || '';
+        let backupKey = localStorage.getItem('supabaseBackupKey') || '';
+        
+        let supabase = null;
+        let realtimeSubscription = null;
+        let currentRecords = [];
+        let pendingDays = parseInt(localStorage.getItem('pendingDays') || '5');
+        let autoExportEnabled = localStorage.getItem('autoExportEnabled') === 'true';
+        let autoExportTime = localStorage.getItem('autoExportTime') || '';
+        let autoExportInterval = null;
+        let lastAutoExportMinute = '';
+        let isAdding = false;
+        let connectionValid = false;
+
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const landingPage = document.getElementById('landingPage');
+        const powderApp = document.getElementById('powderApp');
+        const settingsBtn = document.getElementById('settingsBtn');
+        const settingsModal = document.getElementById('settingsModal');
+        const supabaseUrlInput = document.getElementById('supabaseUrl');
+        const supabaseAnonKeyInput = document.getElementById('supabaseAnonKey');
+        const testConnectionBtn = document.getElementById('testConnectionBtn');
+        const resetCredentialsBtn = document.getElementById('resetCredentialsBtn');
+        const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+        const cancelSettingsBtn = document.getElementById('cancelSettingsBtn');
+        const realtimeStatusSpan = document.getElementById('realtimeStatus');
+        const settingsMessage = document.getElementById('settingsMessage');
+
+        function showToast(msg) {
+          const t = document.createElement('div');
+          t.className = 'toast-notification';
+          t.textContent = msg;
+          document.body.appendChild(t);
+          setTimeout(() => t.remove(), 3000);
+        }
+        function showAlert(msg) {
+          document.getElementById('alertMsg').innerText = msg;
+          document.getElementById('alertModal').classList.remove('hidden');
+        }
+        function showConfirm(msg) {
+          return new Promise(resolve => {
+            const m = document.getElementById('confirmModal');
+            document.getElementById('confirmMsg').innerText = msg;
+            m.classList.remove('hidden');
+            const yes = () => { m.classList.add('hidden'); resolve(true); cleanup(); };
+            const no = () => { m.classList.add('hidden'); resolve(false); cleanup(); };
+            const cleanup = () => {
+              document.getElementById('confirmYesBtn').removeEventListener('click', yes);
+              document.getElementById('confirmNoBtn').removeEventListener('click', no);
+            };
+            document.getElementById('confirmYesBtn').addEventListener('click', yes);
+            document.getElementById('confirmNoBtn').addEventListener('click', no);
+          });
+        }
+        document.getElementById('alertOkBtn').onclick = () => document.getElementById('alertModal').classList.add('hidden');
+
+        function getDownloadsFolder() { return path.join(os.homedir(), 'Downloads'); }
+
+        // Test connection function
+        async function testSupabaseConnection(url, key) {
+          if (!url || !key) return false;
+          try {
+            const testClient = createClient(url, key);
+            const { error } = await testClient.from('powder_records').select('count', { count: 'exact', head: true });
+            if (error) throw error;
+            return true;
+          } catch (err) {
+            console.error('Test connection failed:', err);
+            return false;
+          }
+        }
+
+        // Save credentials only after successful test
+        async function saveCredentials(url, key) {
+          const ok = await testSupabaseConnection(url, key);
+          if (!ok) {
+            settingsMessage.innerText = 'Connection test failed. Credentials not saved.';
+            return false;
+          }
+          // Save current as backup before overwriting
+          if (supabaseUrl && supabaseAnonKey) {
+            localStorage.setItem('supabaseBackupUrl', supabaseUrl);
+            localStorage.setItem('supabaseBackupKey', supabaseAnonKey);
+          }
+          localStorage.setItem('supabaseUrl', url);
+          localStorage.setItem('supabaseAnonKey', key);
+          supabaseUrl = url;
+          supabaseAnonKey = key;
+          settingsMessage.innerText = '';
+          return true;
+        }
+
+        function resetCredentials() {
+          localStorage.removeItem('supabaseUrl');
+          localStorage.removeItem('supabaseAnonKey');
+          // Keep backup for possible restore? Optional
+          supabaseUrl = '';
+          supabaseAnonKey = '';
+          supabaseUrlInput.value = '';
+          supabaseAnonKeyInput.value = '';
+          settingsMessage.innerText = 'Credentials cleared. You can re-enter them.';
+          // Revert connection state
+          if (supabase && realtimeSubscription) supabase.removeChannel(realtimeSubscription);
+          supabase = null;
+          realtimeStatusSpan.innerHTML = '🔴 Not connected';
+          realtimeStatusSpan.style.color = '#c62828';
+          connectionValid = false;
+          // Show landing page if in app? We'll handle in enter button.
+        }
+
+        async function initSupabase() {
+          if (!supabaseUrl || !supabaseAnonKey) {
+            connectionValid = false;
+            return false;
+          }
+          try {
+            supabase = createClient(supabaseUrl, supabaseAnonKey);
+            const { error } = await supabase.from('powder_records').select('count', { count: 'exact', head: true });
+            if (error) throw error;
+            realtimeStatusSpan.innerHTML = '🟢 Connected';
+            realtimeStatusSpan.style.color = '#2e7d32';
+            connectionValid = true;
+            return true;
+          } catch (err) {
+            console.error(err);
+            realtimeStatusSpan.innerHTML = '🔴 Connection failed';
+            realtimeStatusSpan.style.color = '#c62828';
+            connectionValid = false;
+            return false;
+          }
+        }
+
+        async function loadRecords() {
+          if (!supabase || !connectionValid) return [];
+          let allRecords = [];
+          let page = 0;
+          const pageSize = 1000;
+          let hasMore = true;
+          while (hasMore) {
+            const from = page * pageSize;
+            const to = (page + 1) * pageSize - 1;
+            const { data, error } = await supabase
+              .from('powder_records')
+              .select('*')
+              .order('date', { ascending: true })
+              .order('po', { ascending: true })
+              .range(from, to);
+            if (error) throw error;
+            if (data && data.length) {
+              allRecords.push(...data);
+              page++;
+            } else {
+              hasMore = false;
+            }
+            if (data && data.length < pageSize) hasMore = false;
+          }
+          currentRecords = allRecords;
+          updatePendingStatus();
+          return currentRecords;
+        }
+
+        async function renderModalTable() {
+          if (!currentRecords.length) { document.getElementById('modalTableBody').innerHTML = '<tr><td colspan="14">No records<\/td><\/tr>'; return; }
+          let filtered = [...currentRecords];
+          const fromDate = document.getElementById('modalFilterFrom').value;
+          const toDate = document.getElementById('modalFilterTo').value;
+          if (fromDate) filtered = filtered.filter(r => r.date >= fromDate);
+          if (toDate) filtered = filtered.filter(r => r.date <= toDate);
+          const filters = {
+            date: document.getElementById('modalFilterDate').value.toLowerCase(),
+            po: document.getElementById('modalFilterPO').value.toLowerCase(),
+            project: document.getElementById('modalFilterProject').value.toLowerCase(),
+            code: document.getElementById('modalFilterCode').value.toLowerCase(),
+            description: document.getElementById('modalFilterDesc').value.toLowerCase(),
+            size: document.getElementById('modalFilterSize').value.toLowerCase(),
+            ral: document.getElementById('modalFilterRAL').value.toLowerCase(),
+            qty: document.getElementById('modalFilterQty').value,
+            qty_received: document.getElementById('modalFilterQtyRec').value,
+            remarks: document.getElementById('modalFilterRemarks').value.toLowerCase(),
+            invoice: document.getElementById('modalFilterInvoice').value,
+            supplier: document.getElementById('modalFilterSupplier').value.toLowerCase()
+          };
+          filtered = filtered.filter(r => {
+            if (filters.date && !r.date.toLowerCase().includes(filters.date)) return false;
+            if (filters.po && !r.po.toLowerCase().includes(filters.po)) return false;
+            if (filters.project && !r.project.toLowerCase().includes(filters.project)) return false;
+            if (filters.code && !r.code.toLowerCase().includes(filters.code)) return false;
+            if (filters.description && !r.description.toLowerCase().includes(filters.description)) return false;
+            if (filters.size && !r.size.toLowerCase().includes(filters.size)) return false;
+            if (filters.ral && !r.ral.toLowerCase().includes(filters.ral)) return false;
+            if (filters.qty && String(r.qty).indexOf(filters.qty) === -1) return false;
+            if (filters.qty_received && String(r.qty_received).indexOf(filters.qty_received) === -1) return false;
+            if (filters.remarks && !r.remarks.toLowerCase().includes(filters.remarks)) return false;
+            if (filters.invoice && r.invoice_received !== filters.invoice) return false;
+            if (filters.supplier && !r.supplier.toLowerCase().includes(filters.supplier)) return false;
+            return true;
+          });
+          const tbody = document.getElementById('modalTableBody');
+          tbody.innerHTML = '';
+          for (const r of filtered) {
+            const row = tbody.insertRow();
+            const isComp = r.qty_received >= r.qty && r.qty > 0;
+            const isPen = (!isComp && (() => {
+              if (!pendingDays) return false;
+              const entry = new Date(r.date);
+              const today = new Date(); today.setHours(0,0,0,0);
+              const diffDays = Math.floor((today - entry) / (1000*60*60*24));
+              return diffDays >= pendingDays;
+            })());
+            if (isComp) row.classList.add('row-completed');
+            else if (isPen) row.classList.add('blink-pending');
+            row.insertCell(0).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.date || ''}</div>`;
+            row.insertCell(1).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.po || ''}</div>`;
+            row.insertCell(2).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.project || ''}</div>`;
+            row.insertCell(3).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.code || ''}</div>`;
+            row.insertCell(4).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.description || ''}</div>`;
+            row.insertCell(5).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.size || ''}</div>`;
+            row.insertCell(6).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.ral || ''}</div>`;
+            row.insertCell(7).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.qty || 0}</div>`;
+            row.insertCell(8).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.qty_received || 0}</div>`;
+            row.insertCell(9).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.remarks || ''}</div>`;
+            row.insertCell(10).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.invoice_received || 'No'}</div>`;
+            row.insertCell(11).innerHTML = `<div style="overflow-x:auto; white-space:nowrap;">${r.supplier || ''}</div>`;
+            const editBtn = document.createElement('button'); editBtn.innerText = '✏️'; editBtn.className = 'small';
+            editBtn.onclick = (function(record) { return function() { openEditModal(record); }; })(r);
+            const delBtn = document.createElement('button'); delBtn.innerText = '🗑'; delBtn.className = 'small';
+            delBtn.onclick = (function(record) { return async function() { if (await showConfirm('Delete this record?')) await deleteRecord(record.id); }; })(r);
+            row.insertCell(12).appendChild(editBtn);
+            row.insertCell(13).appendChild(delBtn);
+          }
+        }
+
+        function updatePendingStatus() {
+          const pendingCount = currentRecords.filter(r => {
+            if (r.qty_received >= r.qty) return false;
+            const entry = new Date(r.date);
+            const today = new Date(); today.setHours(0,0,0,0);
+            const diffDays = Math.floor((today - entry) / (1000*60*60*24));
+            return diffDays >= pendingDays;
+          }).length;
+          document.getElementById('pendingStatus').innerHTML = `⚠️ ${pendingCount} pending item(s) (older than ${pendingDays} days)`;
+        }
+
+        async function addRecord(record) {
+          if (isAdding) return;
+          isAdding = true;
+          if (!supabase || !connectionValid) {
+            showAlert('Not connected. Please check settings.');
+            isAdding = false;
+            return;
+          }
+          console.log('Adding record:', record);
+          const { data, error } = await supabase.from('powder_records').insert([record]).select();
+          if (error) {
+            console.error('Insert error:', error);
+            showAlert('Add failed: ' + error.message);
+            isAdding = false;
+            return;
+          }
+          console.log('Insert successful:', data);
+          showToast('Record added');
+          await loadRecords();
+          if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable();
+          isAdding = false;
+        }
+
+        async function updateRecord(id, updated) {
+          if (!supabase || !connectionValid) { showAlert('Not connected'); return; }
+          const { error } = await supabase.from('powder_records').update(updated).eq('id', id);
+          if (error) throw error;
+          showToast('Record updated');
+          await loadRecords();
+          if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable();
+        }
+
+        async function deleteRecord(id) {
+          if (!supabase || !connectionValid) { showAlert('Not connected'); return; }
+          const { error } = await supabase.from('powder_records').delete().eq('id', id);
+          if (error) throw error;
+          showToast('Record deleted');
+          await loadRecords();
+          if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable();
+        }
+
+        function setupRealtime() {
+          if (!supabase || !connectionValid) return;
+          if (realtimeSubscription) supabase.removeChannel(realtimeSubscription);
+          realtimeSubscription = supabase
+            .channel('powder_records_changes')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'powder_records' }, async () => {
+              await loadRecords();
+              if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable();
+            })
+            .subscribe();
+        }
+
+        function openEditModal(rec) {
+          document.getElementById('editFields').innerHTML = `
+            <label>Date</label><input type="date" id="editDate" value="${rec.date || ''}">
+            <label>PO</label><input id="editPO" value="${rec.po || ''}">
+            <label>Project</label><input id="editProject" value="${rec.project || ''}">
+            <label>Code</label><input id="editCode" value="${rec.code || ''}">
+            <label>Description</label><input id="editDesc" value="${rec.description || ''}">
+            <label>Size</label><input id="editSize" value="${rec.size || ''}">
+            <label>RAL</label><input id="editRAL" value="${rec.ral || ''}">
+            <label>Qty</label><input type="number" id="editQty" value="${rec.qty || 0}">
+            <label>Qty Received</label><input type="number" id="editQtyRec" value="${rec.qty_received || 0}">
+            <label>Remarks</label><input id="editRemarks" value="${rec.remarks || ''}">
+            <label>Invoice Received</label><select id="editInvoice"><option ${rec.invoice_received === 'Yes' ? 'selected' : ''}>Yes</option><option ${rec.invoice_received !== 'Yes' ? 'selected' : ''}>No</option></select>
+            <label>Supplier</label><input id="editSupplier" value="${rec.supplier || ''}">
+          `;
+          window.currentEditId = rec.id;
+          document.getElementById('editModal').classList.remove('hidden');
+        }
+        document.getElementById('editSaveBtn').onclick = async () => {
+          const updated = {
+            date: document.getElementById('editDate').value,
+            po: document.getElementById('editPO').value,
+            project: document.getElementById('editProject').value,
+            code: document.getElementById('editCode').value,
+            description: document.getElementById('editDesc').value,
+            size: document.getElementById('editSize').value,
+            ral: document.getElementById('editRAL').value,
+            qty: parseInt(document.getElementById('editQty').value) || 0,
+            qty_received: parseInt(document.getElementById('editQtyRec').value) || 0,
+            remarks: document.getElementById('editRemarks').value,
+            invoice_received: document.getElementById('editInvoice').value,
+            supplier: document.getElementById('editSupplier').value
+          };
+          await updateRecord(window.currentEditId, updated);
+          document.getElementById('editModal').classList.add('hidden');
+        };
+        document.getElementById('editCancelBtn').onclick = () => document.getElementById('editModal').classList.add('hidden');
+
+        async function exportExcel(records, fileNamePrefix) {
+          if (!records.length) throw new Error('No data');
+          const wb = new ExcelJS.Workbook();
+          const ws = wb.addWorksheet('PowderCoating');
+          ws.columns = [
+            { header: 'Date', key: 'date' }, { header: 'PO', key: 'po' }, { header: 'Project', key: 'project' },
+            { header: 'Code', key: 'code' }, { header: 'Description', key: 'desc' }, { header: 'Size', key: 'size' },
+            { header: 'RAL', key: 'ral' }, { header: 'Qty', key: 'qty' }, { header: 'Qty Received', key: 'qtyRec' },
+            { header: 'Remarks', key: 'remarks' }, { header: 'Invoice Received', key: 'invoice' }, { header: 'Supplier', key: 'supplier' }
+          ];
+          for (const r of records) ws.addRow({ date: r.date, po: r.po, project: r.project, code: r.code, desc: r.description, size: r.size, ral: r.ral, qty: r.qty, qtyRec: r.qty_received, remarks: r.remarks, invoice: r.invoice_received, supplier: r.supplier });
+          const fileName = `${fileNamePrefix}_${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.xlsx`;
+          const filePath = path.join(getDownloadsFolder(), fileName);
+          await wb.xlsx.writeFile(filePath);
+          shell.openPath(getDownloadsFolder());
+          showToast(`Exported to ${fileName}`);
+        }
+
+        async function importExcelAdd(filePath) {
+          if (!(await showConfirm('⚠️ This will DELETE ALL existing records and replace them with the Excel data. Continue?'))) return;
+          const wb = new ExcelJS.Workbook(); await wb.xlsx.load(fs.readFileSync(filePath));
+          const ws = wb.worksheets[0]; if (!ws) throw new Error('No sheet');
+          const newRecords = [];
+          ws.eachRow((row, idx) => {
+            if (idx === 1) return;
+            const get = (cell) => { const val = row.getCell(cell).value; return val && typeof val === 'object' ? val.text || '' : (val !== null && val !== undefined ? String(val).trim() : ''); };
+            const date = get(1), po = get(2), project = get(3), code = get(4), description = get(5), size = get(6), ral = get(7);
+            let qty = parseInt(get(8)) || 0, qtyReceived = parseInt(get(9)) || 0, remarks = get(10), invoice = get(11) || 'No', supplier = get(12) || '';
+            if (!date || !po) return;
+            newRecords.push({ date, po, project, code, description, size, ral, qty, qty_received: qtyReceived, remarks, invoice_received: invoice, supplier });
+          });
+          const { error: delError } = await supabase.from('powder_records').delete().neq('id', 0);
+          if (delError) throw delError;
+          if (newRecords.length) {
+            const { error: insError } = await supabase.from('powder_records').insert(newRecords);
+            if (insError) throw insError;
+          }
+          await loadRecords();
+          if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable();
+          showToast(`Database replaced: ${newRecords.length} records imported.`);
+        }
+
+        async function resetDatabaseFromExcel(filePath) {
+          if (!(await showConfirm('⚠️ This will DELETE ALL existing records and replace them with the Excel data. Continue?'))) return;
+          const wb = new ExcelJS.Workbook(); await wb.xlsx.load(fs.readFileSync(filePath));
+          const ws = wb.worksheets[0];
+          const newRecords = [];
+          ws.eachRow((row, idx) => {
+            if (idx === 1) return;
+            const get = (cell) => { const val = row.getCell(cell).value; return val && typeof val === 'object' ? val.text || '' : (val ? String(val).trim() : ''); };
+            const date = get(1), po = get(2), project = get(3), code = get(4), description = get(5), size = get(6), ral = get(7);
+            let qty = parseInt(get(8)) || 0, qtyReceived = parseInt(get(9)) || 0, remarks = get(10), invoice = get(11) || 'No', supplier = get(12) || '';
+            if (!date || !po) return;
+            newRecords.push({ date, po, project, code, description, size, ral, qty, qty_received: qtyReceived, remarks, invoice_received: invoice, supplier });
+          });
+          const { error: delError } = await supabase.from('powder_records').delete().neq('id', 0);
+          if (delError) throw delError;
+          if (newRecords.length) {
+            const { error: insError } = await supabase.from('powder_records').insert(newRecords);
+            if (insError) throw insError;
+          }
+          await loadRecords();
+          if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable();
+          showToast(`Database reset: ${newRecords.length} records imported.`);
+        }
+
+        function performAutoExport() {
+          if (!autoExportEnabled || !autoExportTime) return;
+          const now = new Date();
+          const currentTime = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+          const key = `${currentTime}_${now.toDateString()}`;
+          if (currentTime === autoExportTime && lastAutoExportMinute !== key) {
+            lastAutoExportMinute = key;
+            exportExcel(currentRecords, 'Auto_Powder').catch(console.error);
+          }
+        }
+        function startAutoExportChecker() { if (autoExportInterval) clearInterval(autoExportInterval); if (autoExportEnabled && autoExportTime) autoExportInterval = setInterval(performAutoExport, 30000); }
+        function stopAutoExportChecker() { if (autoExportInterval) clearInterval(autoExportInterval); autoExportInterval = null; }
+        function updateAutoExportUI() {
+          document.getElementById('autoExportStatus').innerText = autoExportEnabled && autoExportTime ? `Enabled at ${autoExportTime}` : 'Disabled';
+          document.getElementById('autoExportTime').value = autoExportTime || '';
+        }
+
+        function wrapText(ctx, text, maxWidth, font) {
+          ctx.font = font;
+          const words = text.split(/\s+/);
+          const lines = [];
+          let currentLine = '';
+          for (let word of words) {
+            if (word === '') continue;
+            const testLine = currentLine ? currentLine + ' ' + word : word;
+            const metrics = ctx.measureText(testLine);
+            if (metrics.width <= maxWidth) {
+              currentLine = testLine;
+            } else {
+              if (currentLine) lines.push(currentLine);
+              if (ctx.measureText(word).width > maxWidth) {
+                let chars = '';
+                for (let ch of word) {
+                  const testChars = chars + ch;
+                  if (ctx.measureText(testChars).width <= maxWidth) {
+                    chars = testChars;
+                  } else {
+                    lines.push(chars);
+                    chars = ch;
+                  }
+                }
+                if (chars) lines.push(chars);
+                currentLine = '';
+              } else {
+                currentLine = word;
+              }
+            }
+          }
+          if (currentLine) lines.push(currentLine);
+          return lines;
+        }
+
+        async function generateImage(records, title, filename) {
+          if (!records.length) throw new Error('No records');
+          const canvasMod = await getCanvas();
+          const tempCanvas = canvasMod.createCanvas(10, 10);
+          const ctx = tempCanvas.getContext('2d');
+          const baseFont = '12px "Segoe UI"';
+          ctx.font = baseFont;
+          
+          const headers = ['Date', 'PO', 'Project', 'Code', 'Description', 'Size', 'RAL', 'Qty', 'Qty Rec', 'Remarks', 'Invoice', 'Supplier'];
+          const rows = records.map(r => [
+            r.date || '', r.po || '', r.project || '', r.code || '', r.description || '',
+            r.size || '', r.ral || '', String(r.qty ?? 0), String(r.qty_received ?? 0),
+            r.remarks || '', r.invoice_received || 'No', r.supplier || ''
+          ]);
+          
+          let colWidths = headers.map((h, idx) => {
+            let maxWidth = ctx.measureText(h).width + 20;
+            for (const row of rows) {
+              const text = row[idx] || '';
+              const lines = wrapText(ctx, text, 1000, baseFont);
+              for (const line of lines) {
+                const w = ctx.measureText(line).width + 20;
+                if (w > maxWidth) maxWidth = w;
+              }
+            }
+            return Math.min(Math.max(maxWidth, 80), 250);
+          });
+          
+          const rowHeights = [];
+          const headerLines = headers.map(h => wrapText(ctx, h, colWidths[headers.indexOf(h)], baseFont));
+          const headerHeight = Math.max(...headerLines.map(l => l.length)) * 18 + 12;
+          
+          for (let i = 0; i < rows.length; i++) {
+            let maxLines = 1;
+            for (let j = 0; j < colWidths.length; j++) {
+              const lines = wrapText(ctx, rows[i][j], colWidths[j], baseFont);
+              if (lines.length > maxLines) maxLines = lines.length;
+            }
+            rowHeights.push(maxLines * 18 + 12);
+          }
+          
+          const tableWidth = colWidths.reduce((a, b) => a + b, 0) + 2;
+          const titleHeight = 100;
+          const totalHeight = titleHeight + headerHeight + rowHeights.reduce((a, b) => a + b, 0) + 60;
+          const canvas = canvasMod.createCanvas(tableWidth + 100, totalHeight);
+          const ctx2 = canvas.getContext('2d');
+          
+          ctx2.fillStyle = '#ffffff';
+          ctx2.fillRect(0, 0, canvas.width, canvas.height);
+          
+          ctx2.fillStyle = '#c62828';
+          ctx2.font = 'bold 28px "Segoe UI"';
+          ctx2.fillText(title, 50, 60);
+          ctx2.font = '18px "Segoe UI"';
+          ctx2.fillStyle = '#333';
+          ctx2.fillText(`Generated: ${new Date().toLocaleString()}`, 50, 95);
+          
+          let startY = titleHeight + 20;
+          let x = 50;
+          
+          ctx2.fillStyle = '#1e1e1e';
+          ctx2.fillRect(x, startY, tableWidth, headerHeight);
+          ctx2.fillStyle = '#ffffff';
+          ctx2.font = 'bold 12px "Segoe UI"';
+          let tempX = x;
+          for (let i = 0; i < headers.length; i++) {
+            const lines = wrapText(ctx2, headers[i], colWidths[i], 'bold 12px "Segoe UI"');
+            let lineY = startY + 15;
+            for (const line of lines) {
+              ctx2.fillText(line, tempX + 5, lineY);
+              lineY += 16;
+            }
+            tempX += colWidths[i];
+          }
+          startY += headerHeight;
+          
+          ctx2.font = '12px "Segoe UI"';
+          for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            const rowHeight = rowHeights[i];
+            let rowX = 50;
+            for (let j = 0; j < colWidths.length; j++) {
+              ctx2.strokeStyle = '#c0c0c0';
+              ctx2.strokeRect(rowX, startY, colWidths[j], rowHeight);
+              rowX += colWidths[j];
+            }
+            rowX = 50;
+            ctx2.fillStyle = '#000000';
+            for (let j = 0; j < colWidths.length; j++) {
+              const lines = wrapText(ctx2, row[j], colWidths[j], '12px "Segoe UI"');
+              let lineY = startY + 15;
+              for (const line of lines) {
+                ctx2.fillText(line, rowX + 5, lineY);
+                lineY += 16;
+              }
+              rowX += colWidths[j];
+            }
+            startY += rowHeight;
+          }
+          
+          const buffer = canvas.toBuffer ? canvas.toBuffer('image/png') : canvas.toDataURL('image/png');
+          const downloads = getDownloadsFolder();
+          if (!fs.existsSync(downloads)) fs.mkdirSync(downloads, { recursive: true });
+          const filePath = path.join(downloads, filename);
+          if (buffer instanceof Buffer) {
+            fs.writeFileSync(filePath, buffer);
+          } else {
+            const base64Data = buffer.replace(/^data:image\/png;base64,/, '');
+            fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
+          }
+          shell.openPath(downloads);
+          showToast(`Image saved to ${filename}`);
+        }
+
+        const addFormFields = ['date', 'po', 'project', 'code', 'description', 'size', 'ral', 'qty', 'qtyReceived', 'remarks', 'invoice', 'supplier'];
+        function setupEnterNavigation() {
+          for (let i = 0; i < addFormFields.length; i++) {
+            const field = document.getElementById(addFormFields[i]);
+            if (!field) continue;
+            field.addEventListener('keypress', (e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                const nextIndex = i + 1;
+                if (nextIndex < addFormFields.length) {
+                  const nextField = document.getElementById(addFormFields[nextIndex]);
+                  if (nextField) nextField.focus();
+                } else {
+                  document.getElementById('addBtn').click();
+                }
+              }
+            });
+          }
+        }
+
+        function setupColumnResizing() {
+          const table = document.getElementById('modalRecordsTable');
+          if (!table) return;
+          const headers = table.querySelectorAll('thead th');
+          const filterRow = table.querySelector('#modalFilterRow');
+          if (!filterRow) return;
+          const filterCells = filterRow.querySelectorAll('th');
+          headers.forEach((th, idx) => {
+            const handle = th.querySelector('.resize-handle');
+            if (!handle) return;
+            let startX, startWidth;
+            const onMouseMove = (e) => {
+              const newWidth = startWidth + (e.clientX - startX);
+              if (newWidth > 40) {
+                th.style.width = newWidth + 'px';
+                if (filterCells[idx]) filterCells[idx].style.width = newWidth + 'px';
+              }
+            };
+            const onMouseUp = () => {
+              document.removeEventListener('mousemove', onMouseMove);
+              document.removeEventListener('mouseup', onMouseUp);
+              document.body.style.cursor = '';
+            };
+            handle.addEventListener('mousedown', (e) => {
+              e.preventDefault();
+              startX = e.clientX;
+              startWidth = th.offsetWidth;
+              document.body.style.cursor = 'col-resize';
+              document.addEventListener('mousemove', onMouseMove);
+              document.addEventListener('mouseup', onMouseUp);
+            });
+          });
+        }
+
+        document.getElementById('modalClearFilterBtn').onclick = () => {
+          document.getElementById('modalFilterFrom').value = '';
+          document.getElementById('modalFilterTo').value = '';
+          document.getElementById('modalFilterDate').value = '';
+          document.getElementById('modalFilterPO').value = '';
+          document.getElementById('modalFilterProject').value = '';
+          document.getElementById('modalFilterCode').value = '';
+          document.getElementById('modalFilterDesc').value = '';
+          document.getElementById('modalFilterSize').value = '';
+          document.getElementById('modalFilterRAL').value = '';
+          document.getElementById('modalFilterQty').value = '';
+          document.getElementById('modalFilterQtyRec').value = '';
+          document.getElementById('modalFilterRemarks').value = '';
+          document.getElementById('modalFilterInvoice').value = '';
+          document.getElementById('modalFilterSupplier').value = '';
+          renderModalTable();
+        };
+
+        // Enhanced settings modal handlers
+        testConnectionBtn.onclick = async () => {
+          const url = supabaseUrlInput.value.trim();
+          const key = supabaseAnonKeyInput.value.trim();
+          if (!url || !key) {
+            settingsMessage.innerText = 'Please enter both URL and Anon Key.';
+            return;
+          }
+          settingsMessage.innerText = 'Testing connection...';
+          const ok = await testSupabaseConnection(url, key);
+          if (ok) {
+            settingsMessage.innerText = '✅ Connection successful. You can now save.';
+            settingsMessage.style.color = '#2e7d32';
+          } else {
+            settingsMessage.innerText = '❌ Connection failed. Check credentials and network.';
+            settingsMessage.style.color = '#c62828';
+          }
+        };
+        resetCredentialsBtn.onclick = async () => {
+          if (await showConfirm('Reset all saved credentials? This will disconnect the app.')) {
+            resetCredentials();
+            // Also clear any current connection
+            if (supabase && realtimeSubscription) supabase.removeChannel(realtimeSubscription);
+            supabase = null;
+            connectionValid = false;
+            realtimeStatusSpan.innerHTML = '🔴 Not connected';
+            realtimeStatusSpan.style.color = '#c62828';
+            // If we are inside the app, go back to landing page
+            if (!landingPage.classList.contains('hidden')) {
+              // already on landing
+            } else {
+              powderApp.classList.add('hidden');
+              landingPage.style.display = 'flex';
+            }
+            settingsModal.classList.add('hidden');
+            showToast('Credentials cleared.');
+          }
+        };
+        saveSettingsBtn.onclick = async () => {
+          const url = supabaseUrlInput.value.trim();
+          const key = supabaseAnonKeyInput.value.trim();
+          if (!url || !key) {
+            settingsMessage.innerText = 'Please enter both URL and Anon Key.';
+            return;
+          }
+          const ok = await saveCredentials(url, key);
+          if (ok) {
+            settingsModal.classList.add('hidden');
+            // Re-init with new credentials
+            const connected = await initSupabase();
+            if (connected) {
+              await loadRecords();
+              setupRealtime();
+              showToast('Settings saved and connected.');
+              // If we are on landing page, stay there; user can click enter.
+              // If we are in app, refresh data.
+              if (!landingPage.classList.contains('hidden')) {
+                // landing page - user will click enter
+              } else {
+                await loadRecords();
+                if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable();
+              }
+            } else {
+              showAlert('Saved but could not connect. Check your credentials.');
+            }
+          } else {
+            settingsMessage.innerText = 'Connection test failed. Credentials not saved.';
+          }
+        };
+        cancelSettingsBtn.onclick = () => {
+          settingsModal.classList.add('hidden');
+          settingsMessage.innerText = '';
+        };
+
+        document.getElementById('enterAppBtn').onclick = async () => {
+          if (!supabaseUrl || !supabaseAnonKey) {
+            showAlert('Please configure settings first.');
+            settingsModal.classList.remove('hidden');
+            return;
+          }
+          if (!connectionValid) {
+            const connected = await initSupabase();
+            if (!connected) {
+              showAlert('Connection failed. Please check settings.');
+              settingsModal.classList.remove('hidden');
+              return;
+            }
+          }
+          await loadRecords();
+          setupRealtime();
+          landingPage.style.display = 'none';
+          powderApp.classList.remove('hidden');
+        };
+        document.getElementById('landingSettingsBtn').onclick = () => {
+          supabaseUrlInput.value = supabaseUrl;
+          supabaseAnonKeyInput.value = supabaseAnonKey;
+          settingsMessage.innerText = '';
+          settingsModal.classList.remove('hidden');
+        };
+        document.getElementById('backToLandingBtn').onclick = () => { powderApp.classList.add('hidden'); landingPage.style.display = 'flex'; };
+        settingsBtn.onclick = () => { 
+          supabaseUrlInput.value = supabaseUrl;
+          supabaseAnonKeyInput.value = supabaseAnonKey;
+          settingsMessage.innerText = '';
+          settingsModal.classList.remove('hidden');
+        };
+        document.getElementById('manualRefreshBtn').onclick = async () => { if (connectionValid) await loadRecords(); if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable(); showToast('Data refreshed'); };
+        document.getElementById('addBtn').onclick = async () => {
+          try {
+            const newRec = {
+              date: document.getElementById('date').value,
+              po: document.getElementById('po').value,
+              project: document.getElementById('project').value,
+              code: document.getElementById('code').value,
+              description: document.getElementById('description').value,
+              size: document.getElementById('size').value,
+              ral: document.getElementById('ral').value,
+              qty: parseInt(document.getElementById('qty').value) || 0,
+              qty_received: parseInt(document.getElementById('qtyReceived').value) || 0,
+              remarks: document.getElementById('remarks').value,
+              invoice_received: document.getElementById('invoice').value,
+              supplier: document.getElementById('supplier').value
+            };
+            if (!newRec.date || !newRec.po) { showAlert('Date and PO are required'); return; }
+            await addRecord(newRec);
+            document.getElementById('clearFormBtn').click();
+          } catch (err) {
+            console.error('Add button error:', err);
+            showAlert('Add failed: ' + err.message);
+          }
+        };
+        document.getElementById('clearFormBtn').onclick = () => {
+          addFormFields.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+              if (el.type === 'number') el.value = '0';
+              else if (el.tagName === 'SELECT') el.value = 'No';
+              else el.value = '';
+            }
+          });
+          document.getElementById('date').value = '';
+        };
+        document.getElementById('viewAllRecordsBtn').onclick = async () => { 
+          renderModalTable(); 
+          document.getElementById('fullRecordsModal').classList.remove('hidden'); 
+          setupColumnResizing();
+        };
+        document.getElementById('closeFullRecordsBtn').onclick = () => { document.getElementById('fullRecordsModal').classList.add('hidden'); };
+        const filterInputs = ['modalFilterFrom', 'modalFilterTo', 'modalFilterDate', 'modalFilterPO', 'modalFilterProject', 'modalFilterCode', 'modalFilterDesc', 'modalFilterSize', 'modalFilterRAL', 'modalFilterQty', 'modalFilterQtyRec', 'modalFilterRemarks', 'modalFilterInvoice', 'modalFilterSupplier'];
+        filterInputs.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener('input', () => renderModalTable());
+        });
+        document.getElementById('exportBtn').onclick = () => exportExcel(currentRecords, 'Powder').catch(showAlert);
+        document.getElementById('modalExportAllBtn').onclick = () => exportExcel(currentRecords, 'Powder').catch(showAlert);
+        document.getElementById('modalExportFilteredBtn').onclick = async () => {
+          let filtered = currentRecords;
+          const from = document.getElementById('modalFilterFrom').value, to = document.getElementById('modalFilterTo').value;
+          if (from) filtered = filtered.filter(r => r.date >= from);
+          if (to) filtered = filtered.filter(r => r.date <= to);
+          const fdate = document.getElementById('modalFilterDate').value.toLowerCase();
+          if (fdate) filtered = filtered.filter(r => r.date.toLowerCase().includes(fdate));
+          const fpo = document.getElementById('modalFilterPO').value.toLowerCase();
+          if (fpo) filtered = filtered.filter(r => r.po.toLowerCase().includes(fpo));
+          if (!filtered.length) { showAlert('No records match filter'); return; }
+          await exportExcel(filtered, 'Powder_Filtered');
+        };
+        const importHandler = (e) => importExcelAdd(e.target.files[0].path).catch(showAlert);
+        document.getElementById('importBtn').onclick = () => { const inp = document.createElement('input'); inp.type='file'; inp.accept='.xlsx'; inp.onchange = importHandler; inp.click(); };
+        document.getElementById('modalImportBtn').onclick = () => { const inp = document.createElement('input'); inp.type='file'; inp.accept='.xlsx'; inp.onchange = importHandler; inp.click(); };
+        document.getElementById('resetFromExcelBtn').onclick = () => { const inp = document.createElement('input'); inp.type='file'; inp.accept='.xlsx'; inp.onchange = async (e) => { try { await resetDatabaseFromExcel(e.target.files[0].path); } catch (err) { showAlert(err.message); } }; inp.click(); };
+        
+        document.getElementById('printBtn').onclick = () => {
+          const selDate = document.getElementById('printDate').value;
+          if (!selDate) { showAlert('Select date'); return; }
+          const filtered = currentRecords.filter(r => r.date === selDate);
+          if (!filtered.length) { showAlert('No records'); return; }
+          const win = window.open('', '_blank');
+          win.document.write(`
+            <html>
+            <head>
+              <title>Delivery ${selDate}</title>
+              <style>
+                body { font-family: 'Segoe UI', sans-serif; padding: 30px; }
+                h1 { color: #c62828; }
+                table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+                th, td { border: 1px solid #999; padding: 8px 6px; text-align: left; }
+                th { background: #1e1e1e; color: white; }
+              </style>
+            </head>
+            <body>
+              <h1>Powder Coating Delivery</h1>
+              <p>Date: ${selDate}</p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>PO</th><th>Project</th><th>Code</th><th>Description</th>
+                    <th>Size</th><th>RAL</th><th>Qty</th><th>Qty Rec</th>
+                    <th>Remarks</th><th>Invoice</th><th>Supplier</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${filtered.map(r => `
+                    <tr>
+                      <td>${r.po}</td>
+                      <td>${r.project}</td>
+                      <td>${r.code}</td>
+                      <td>${r.description}</td>
+                      <td>${r.size}</td>
+                      <td>${r.ral}</td>
+                      <td>${r.qty}</td>
+                      <td>${r.qty_received}</td>
+                      <td>${r.remarks}</td>
+                      <td>${r.invoice_received}</td>
+                      <td>${r.supplier || ''}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+              <script>window.print(); window.close();<\/script>
+            </body>
+            </html>
+          `);
+          win.document.close();
+        };
+        
+        document.getElementById('imageBtn').onclick = async () => {
+          const selDate = document.getElementById('printDate').value;
+          if (!selDate) { showAlert('Select date'); return; }
+          const filtered = currentRecords.filter(r => r.date === selDate);
+          if (!filtered.length) { showAlert('No records'); return; }
+          try {
+            await generateImage(filtered, `Powder Coating Delivery - ${selDate}`, `Delivery_${selDate}.png`);
+          } catch (err) { showAlert('Image export failed: ' + err.message); }
+        };
+        document.getElementById('exportPendingBtn').onclick = async () => {
+          const supplierFilter = document.getElementById('pendingSupplierFilter').value.trim().toLowerCase();
+          const pending = currentRecords.filter(r => {
+            if (r.qty_received >= r.qty) return false;
+            const entry = new Date(r.date);
+            const today = new Date(); today.setHours(0,0,0,0);
+            const daysOld = Math.floor((today - entry) / (1000*60*60*24));
+            if (daysOld < pendingDays) return false;
+            if (supplierFilter && (!r.supplier || !r.supplier.toLowerCase().includes(supplierFilter))) return false;
+            return true;
+          });
+          if (!pending.length) { showAlert('No pending items'); return; }
+          try {
+            await generateImage(pending, `Pending Items (>=${pendingDays} days)`, `Pending_${Date.now()}.png`);
+          } catch (err) { showAlert('Pending image export failed: ' + err.message); }
+        };
+        document.getElementById('pendingDays').addEventListener('change', (e) => { pendingDays = parseInt(e.target.value,10) || 5; localStorage.setItem('pendingDays', pendingDays); updatePendingStatus(); if (!document.getElementById('fullRecordsModal').classList.contains('hidden')) renderModalTable(); });
+        document.getElementById('enableAutoExportBtn').onclick = () => {
+          const time = document.getElementById('autoExportTime').value;
+          if (!time) { showAlert('Set time first'); return; }
+          autoExportEnabled = true;
+          autoExportTime = time;
+          localStorage.setItem('autoExportEnabled', 'true');
+          localStorage.setItem('autoExportTime', time);
+          startAutoExportChecker();
+          updateAutoExportUI();
+          showToast(`Auto export enabled at ${time}`);
+        };
+        document.getElementById('disableAutoExportBtn').onclick = () => {
+          autoExportEnabled = false;
+          localStorage.setItem('autoExportEnabled', 'false');
+          stopAutoExportChecker();
+          updateAutoExportUI();
+          showToast('Auto export disabled');
+        };
+        updateAutoExportUI();
+        if (autoExportEnabled && autoExportTime) startAutoExportChecker();
+
+        setupEnterNavigation();
+        
+        // Startup: try to connect with saved credentials
+        if (supabaseUrl && supabaseAnonKey) {
+          const connected = await initSupabase();
+          if (!connected) {
+            // If connection fails, open settings modal automatically (but do not block UI)
+            setTimeout(() => {
+              settingsModal.classList.remove('hidden');
+              supabaseUrlInput.value = supabaseUrl;
+              supabaseAnonKeyInput.value = supabaseAnonKey;
+              settingsMessage.innerText = 'Saved credentials failed. Please update them.';
+              settingsMessage.style.color = '#c62828';
+            }, 500);
+          } else {
+            // Preload records in background
+            loadRecords().catch(console.error);
+          }
+        } else {
+          // No credentials, open settings on startup (after loading overlay)
+          setTimeout(() => {
+            settingsModal.classList.remove('hidden');
+            settingsMessage.innerText = 'Please enter your credentials to start.';
+            settingsMessage.style.color = '#2e7d32';
+          }, 500);
+        }
+        
+        loadingOverlay.style.opacity = '0';
+        setTimeout(() => loadingOverlay.style.display = 'none', 300);
+      } catch (error) {
+        console.error('FATAL STARTUP ERROR:', error);
+        const errDiv = document.getElementById('startupError');
+        if (errDiv) {
+          errDiv.style.display = 'block';
+          errDiv.innerHTML = `🚨 Fatal Error: ${error.message}<br>Check developer console (Ctrl+Shift+I) for details.`;
+        }
+        document.getElementById('loadingOverlay').style.opacity = '1';
+        document.getElementById('loadingOverlay').style.display = 'flex';
+      }
+    })();
+  })();
+</script>
+</body>
+</html>
